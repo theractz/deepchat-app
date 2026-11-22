@@ -465,6 +465,7 @@ function highlightCode(code, lang) {
 function formatMessage(text) {
   const parts = text.split(/(```[\s\S]*?```)/g);
   return parts.map(part => {
+    // 1. Handle Code Block
     if (part.startsWith('```') && part.endsWith('```')) {
       const match = part.match(/```(\w*)\n?([\s\S]*?)```/);
       const lang = match ? match[1].toLowerCase() : 'text';
@@ -472,10 +473,66 @@ function formatMessage(text) {
       const highlighted = highlightCode(rawCode, lang);
       const escapedAttr = rawCode.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       return `<div class="code-wrapper"><button class="copy-code-btn" data-code="${escapedAttr}">Copy</button><pre><code>${highlighted}</code></pre></div>`;
-    } else {
+    } 
+    
+    // 2. Handle Teks Biasa (dan Tabel)
+    else {
       let txt = part.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      
+      // Format Bold dan Inline Code
       txt = txt.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
-      return txt.replace(/^\n+|\n+$/g, '').replace(/\n/g, '<br>');
+
+      // --- PARSER TABEL MARKDOWN ---
+      const lines = txt.split('\n');
+      let inTable = false;
+      let tableHTML = '';
+      let isFirstRow = true;
+      let htmlLines = [];
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        
+        // Deteksi baris tabel (ada pipa di awal/akhir)
+        if (line.startsWith('|') && line.endsWith('|')) {
+          // Abaikan baris separator (contoh: |---|---|)
+          if (/^\|[\s-:|]+\|$/.test(line)) continue; 
+
+          // Ambil isi sel
+          const cells = line.split('|').slice(1, -1).map(c => c.trim());
+
+          if (!inTable) {
+            inTable = true;
+            tableHTML = '<div class="table-wrapper"><table class="md-table"><thead><tr>';
+          }
+
+          if (isFirstRow) {
+            tableHTML += cells.map(c => `<th>${c}</th>`).join('');
+            tableHTML += '</tr></thead><tbody>';
+            isFirstRow = false;
+          } else {
+            tableHTML += '<tr>' + cells.map(c => `<td>${c}</td>`).join('') + '</tr>';
+          }
+        } else {
+          // Kalau tabel selesai
+          if (inTable) {
+            tableHTML += '</tbody></table></div>';
+            htmlLines.push(tableHTML);
+            inTable = false;
+            isFirstRow = true;
+            tableHTML = '';
+          }
+          htmlLines.push(line);
+        }
+      }
+      
+      // Kalau tabel ada di paling akhir teks
+      if (inTable) {
+        tableHTML += '</tbody></table></div>';
+        htmlLines.push(tableHTML);
+      }
+
+      // Gabungkan lagi jadi teks dengan <br>
+      return htmlLines.join('<br>').replace(/^\n+|\n+$/g, '');
     }
   }).join('');
 }
