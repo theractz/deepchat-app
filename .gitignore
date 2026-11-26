@@ -1,6 +1,11 @@
 serviceAccountKey.json
 .env
-server/.env
+.env*.local
+secrets/
 node_modules/
+.next/
 database.sqlite
 *.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.tsbuildinfo
