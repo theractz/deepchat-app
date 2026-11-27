@@ -112,6 +112,11 @@ export default function ChatApp() {
     return token;
   }, [getIdToken]);
 
+  const refreshAuthToken = useCallback(async () => {
+    const token = await getIdToken(true);
+    return token;
+  }, [getIdToken]);
+
   const refreshBilling = useCallback(async () => {
     if (!user) {
       setBilling(EMPTY_BILLING);
@@ -120,7 +125,7 @@ export default function ChatApp() {
     try {
       const token = await getIdToken();
       if (!token) return;
-      const data = await apiFetch('/api/billing/me', { token });
+      const data = await apiFetch('/api/billing/me', { token, getToken: refreshAuthToken });
       setBilling({
         balance: Number(data.balance) || 0,
         capacity: Number(data.capacity) || 0,
@@ -132,7 +137,7 @@ export default function ChatApp() {
     } catch {
       setBilling((prev) => ({ ...prev, loaded: true, error: true }));
     }
-  }, [user, getIdToken]);
+  }, [user, getIdToken, refreshAuthToken]);
 
   const loadChats = useCallback(async () => {
     if (!user) {
@@ -144,14 +149,14 @@ export default function ChatApp() {
     try {
       const token = await getIdToken();
       if (!token) return;
-      const data = await apiFetch('/api/chats', { token });
+      const data = await apiFetch('/api/chats', { token, getToken: refreshAuthToken });
       setChats(Array.isArray(data.chats) ? data.chats : []);
     } catch {
       setChats([]);
     } finally {
       setChatsLoading(false);
     }
-  }, [user, getIdToken]);
+  }, [user, getIdToken, refreshAuthToken]);
 
   const loadSettings = useCallback(async () => {
     if (!user) {
@@ -162,13 +167,13 @@ export default function ChatApp() {
     try {
       const token = await getIdToken();
       if (!token) return;
-      const data = await apiFetch('/api/settings', { token });
+      const data = await apiFetch('/api/settings', { token, getToken: refreshAuthToken });
       setPersona(typeof data.persona === 'string' ? data.persona : '');
       setSkills(Array.isArray(data.skills) ? data.skills : []);
     } catch {
       // keep defaults; the user can retry via the settings modal
     }
-  }, [user, getIdToken]);
+  }, [user, getIdToken, refreshAuthToken]);
 
   const openChat = useCallback(
     async (chatId) => {
@@ -180,7 +185,10 @@ export default function ChatApp() {
       try {
         const token = await getIdToken();
         if (!token) return;
-        const data = await apiFetch(`/api/chats/${encodeURIComponent(chatId)}`, { token });
+        const data = await apiFetch(`/api/chats/${encodeURIComponent(chatId)}`, {
+          token,
+          getToken: refreshAuthToken,
+        });
         const chat = data.chat;
         if (!chat) throw new Error('Chat tidak ditemukan.');
         setMessages(
@@ -206,7 +214,7 @@ export default function ChatApp() {
         }
       }
     },
-    [user, getIdToken, toast]
+    [user, getIdToken, refreshAuthToken, toast]
   );
 
   useEffect(() => {
@@ -313,19 +321,16 @@ export default function ChatApp() {
             setAttachedFile((prev) => (prev ? { ...prev, status } : prev)),
           transcribe: async (audioFile) => {
             const token = await requireToken();
-            const response = await fetch('/api/transcribe', {
+            const data = await apiFetch('/api/transcribe', {
+              token,
+              getToken: refreshAuthToken,
               method: 'POST',
               headers: {
-                Authorization: `Bearer ${token}`,
                 'x-file-name': encodeURIComponent(audioFile.name),
                 'Content-Type': audioFile.type || 'application/octet-stream',
               },
               body: audioFile,
             });
-            const data = await response.json().catch(() => ({}));
-            if (!response.ok) {
-              throw new Error(data.error || 'Transkrip audio gagal.');
-            }
             if (typeof data.remaining_balance === 'number') {
               setBilling((prev) => ({
                 ...prev,
@@ -353,7 +358,7 @@ export default function ChatApp() {
         toast(error.message || 'File tidak bisa dibaca.', 'error');
       }
     },
-    [user, requireToken, toast]
+    [user, requireToken, refreshAuthToken, toast]
   );
 
   const sendMessage = useCallback(
@@ -387,6 +392,7 @@ export default function ChatApp() {
         const token = await requireToken();
         const data = await apiFetch('/api/chat', {
           token,
+          getToken: refreshAuthToken,
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -457,6 +463,7 @@ export default function ChatApp() {
       skills,
       handleLogin,
       toast,
+      refreshAuthToken,
       loadChats,
       refreshBilling,
     ]
@@ -492,6 +499,7 @@ export default function ChatApp() {
       if (confirm.type === 'delete' && confirm.chat) {
         await apiFetch(`/api/chats/${encodeURIComponent(confirm.chat.id)}`, {
           token,
+          getToken: refreshAuthToken,
           method: 'DELETE',
         });
         setChats((prev) => prev.filter((chat) => chat.id !== confirm.chat.id));
@@ -502,7 +510,7 @@ export default function ChatApp() {
         }
         toast('Chat dihapus.', 'success');
       } else if (confirm.type === 'clear') {
-        await apiFetch('/api/chats', { token, method: 'DELETE' });
+        await apiFetch('/api/chats', { token, getToken: refreshAuthToken, method: 'DELETE' });
         setChats([]);
         setMessages([]);
         setCurrentChatId(null);
@@ -515,7 +523,7 @@ export default function ChatApp() {
     } finally {
       setConfirmBusy(false);
     }
-  }, [confirm, requireToken, currentChatId, toast]);
+  }, [confirm, requireToken, refreshAuthToken, currentChatId, toast]);
 
   const persistSkills = useCallback(
     async (nextSkills, successMessage) => {
@@ -524,6 +532,7 @@ export default function ChatApp() {
         const token = await requireToken();
         const data = await apiFetch('/api/settings', {
           token,
+          getToken: refreshAuthToken,
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ persona, skills: nextSkills }),
@@ -537,7 +546,7 @@ export default function ChatApp() {
         setSettingsBusy(false);
       }
     },
-    [requireToken, persona, toast]
+    [requireToken, refreshAuthToken, persona, toast]
   );
 
   const handleToggleSkill = useCallback(
@@ -607,6 +616,7 @@ export default function ChatApp() {
         const token = await requireToken();
         const data = await apiFetch('/api/settings', {
           token,
+          getToken: refreshAuthToken,
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ persona: value, skills }),
@@ -622,7 +632,7 @@ export default function ChatApp() {
         setSavingPersona(false);
       }
     },
-    [requireToken, skills, toast]
+    [requireToken, refreshAuthToken, skills, toast]
   );
 
   const handleRedeemSuccess = useCallback(

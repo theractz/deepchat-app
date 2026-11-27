@@ -60,7 +60,10 @@ export default function BillingModal({
     setHistoryError('');
     try {
       const token = await getToken();
-      const data = await apiFetch('/api/billing/transactions?limit=50', { token });
+      const data = await apiFetch('/api/billing/transactions?limit=50', {
+        token,
+        getToken,
+      });
       setTransactions(Array.isArray(data.transactions) ? data.transactions : []);
     } catch (error) {
       setHistoryError(error.message || 'Gagal memuat riwayat.');

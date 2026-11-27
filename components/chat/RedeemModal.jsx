@@ -26,6 +26,7 @@ export default function RedeemModal({ open, onClose, getToken, onSuccess }) {
       const token = await getToken();
       const data = await apiFetch('/api/redeem', {
         token,
+        getToken,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code: value }),
