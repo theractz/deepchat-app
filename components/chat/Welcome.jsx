@@ -6,7 +6,7 @@ import Spinner from '@/components/ui/Spinner';
 
 const STARTERS = [
   'Rangkum file yang gue upload',
-  'Bantu cari bug di kode gue',
+  'Bantu cari bug di kode saya',
   'Rapikan paragraf ini',
   'Jelasin konsep ini pakai contoh',
 ];
